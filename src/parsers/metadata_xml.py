@@ -412,19 +412,26 @@ class MetadataXMLParser:
         directory = Path(directory)
         results: list[MetadataObject] = []
 
-        # Build search roots: directory itself + standard subdirs (cf/, src/)
-        # For cfe/: each child directory is a separate extension
+        # Build search roots: directory itself + any subdirectory that contains
+        # metadata folders (Catalogs/, Documents/, etc.).
+        # This handles various dump layouts: cf/, src/, conf/, extensions, etc.
+        known_folders = set(self.FOLDER_TO_TYPE.keys())
         search_roots = [directory]
         for subdir in directory.iterdir():
             if not subdir.is_dir():
                 continue
-            if subdir.name in ("cf", "src"):
+            child_names = {d.name for d in subdir.iterdir() if d.is_dir()}
+            if child_names & known_folders:
+                # This subdirectory directly contains metadata folders
                 search_roots.append(subdir)
-            elif subdir.name == "cfe":
-                # cfe/ contains extension subdirectories: cfe/ExtName/Catalogs/...
-                for ext_dir in subdir.iterdir():
-                    if ext_dir.is_dir():
-                        search_roots.append(ext_dir)
+            else:
+                # Check one level deeper (e.g. cfe/ExtName/Catalogs/)
+                for nested in subdir.iterdir():
+                    if not nested.is_dir():
+                        continue
+                    nested_names = {d.name for d in nested.iterdir() if d.is_dir()}
+                    if nested_names & known_folders:
+                        search_roots.append(nested)
 
         for root in search_roots:
             for folder_name in self.FOLDER_TO_TYPE:
